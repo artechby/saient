@@ -1,6 +1,10 @@
 package expo.modules.saientdiffusion
 
 import android.content.Context
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.content.Intent
 import android.net.Uri
 import android.os.StatFs
@@ -211,6 +215,10 @@ class SaientDiffusionModule : Module() {
 
     AsyncFunction("generateVideo") Coroutine { options: VideoGenerationOptions ->
       withContext(Dispatchers.IO) { generateVideo(options) }
+    }
+
+    AsyncFunction("saveVideoToGallery") Coroutine { sourceUri: String ->
+      withContext(Dispatchers.IO) { saveVideoToGallery(sourceUri) }
     }
 
     OnDestroy {
@@ -918,6 +926,57 @@ class SaientDiffusionModule : Module() {
         generationReserved = false
       }
       if (!wasPaused) pausedMarker.delete()
+    }
+  }
+
+  private fun saveVideoToGallery(sourceUri: String): String {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+      throw DiffusionException("Gallery export requires Android 10 or newer.")
+    }
+
+    val parsedUri = Uri.parse(sourceUri)
+    if (parsedUri.scheme != "file") {
+      throw DiffusionException("Invalid generated video URI.")
+    }
+
+    val source = File(parsedUri.path ?: throw DiffusionException("Video path is missing.")).canonicalFile
+    val allowedRoot = File(context().filesDir, "remote-generations").canonicalFile
+    if (!source.path.startsWith(allowedRoot.path + File.separator) || !source.isFile) {
+      throw DiffusionException("Generated video was not found in Saient storage.")
+    }
+
+    val values = ContentValues().apply {
+      put(MediaStore.MediaColumns.DISPLAY_NAME, source.name)
+      put(MediaStore.MediaColumns.MIME_TYPE, "video/webm")
+      put(
+        MediaStore.MediaColumns.RELATIVE_PATH,
+        Environment.DIRECTORY_MOVIES + "/Saient"
+      )
+      put(MediaStore.MediaColumns.IS_PENDING, 1)
+    }
+
+    val resolver = context().contentResolver
+    val destination = resolver.insert(
+      MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+      values
+    ) ?: throw DiffusionException("Could not create a gallery entry.")
+
+    try {
+      val output = resolver.openOutputStream(destination)
+        ?: throw DiffusionException("Could not open the gallery file.")
+
+      source.inputStream().use { input ->
+        output.use { input.copyTo(it) }
+      }
+
+      val completed = ContentValues().apply {
+        put(MediaStore.MediaColumns.IS_PENDING, 0)
+      }
+      resolver.update(destination, completed, null, null)
+      return destination.toString()
+    } catch (error: Exception) {
+      resolver.delete(destination, null, null)
+      throw error
     }
   }
 

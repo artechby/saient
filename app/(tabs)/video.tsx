@@ -16,6 +16,7 @@ import {
   generateLocalVideo,
   getVideoStatus,
   removeVideoModel,
+  saveLocalVideoToGallery,
   setVideoModelActive,
   type DiffusionDownloadProgress,
   type DiffusionStatus,
@@ -84,6 +85,7 @@ export default function VideoScreen() {
   const [progress, setProgress] = useState<VideoProgress | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<DiffusionDownloadProgress | null>(null);
   const [result, setResult] = useState<VideoGenerationResult | null>(null);
+  const [savingVideo, setSavingVideo] = useState(false);
 
   const refresh = useCallback(async () => {
     setChecking(true);
@@ -157,6 +159,19 @@ export default function VideoScreen() {
       setCancelling(false);
     }
   }, [frames, negativePrompt, prompt, seed, status?.active, status?.valid, steps]);
+
+  const saveVideo = useCallback(async () => {
+    if (!result) return;
+    setSavingVideo(true);
+    try {
+      await saveLocalVideoToGallery(result.uri);
+      Alert.alert("Saved to gallery", "Video saved in Movies/Saient.");
+    } catch (error) {
+      Alert.alert("Could not save video", String(error));
+    } finally {
+      setSavingVideo(false);
+    }
+  }, [result]);
 
   const downloadFraction = downloadProgress && downloadProgress.totalBytes > 0
     ? downloadProgress.completedBytes / downloadProgress.totalBytes
@@ -284,7 +299,19 @@ export default function VideoScreen() {
             </View>
           )}
 
-          {result && <GeneratedVideo result={result} />}
+          {result && (
+            <>
+              <GeneratedVideo result={result} />
+              <Pressable
+                style={[styles.saveButton, savingVideo && styles.disabled]}
+                onPress={() => { void saveVideo(); }}
+                disabled={savingVideo}
+              >
+                <Ionicons name="save-outline" size={19} color={C.accent} />
+                <Text style={styles.saveText}>{savingVideo ? "Saving…" : "Save to gallery"}</Text>
+              </Pressable>
+            </>
+          )}
 
           {generating ? (
             <Pressable
@@ -353,6 +380,8 @@ const styles = StyleSheet.create({
   video: { width: "100%", aspectRatio: 416 / 240, backgroundColor: C.bg3 },
   resultBottom: { flexDirection: "row", alignItems: "center", gap: 7, padding: 12 },
   resultMeta: { color: C.text2, fontSize: 11, flex: 1 },
+  saveButton: { minHeight: 46, marginTop: 10, borderRadius: 12, backgroundColor: C.bg2, borderWidth: 1, borderColor: C.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  saveText: { color: C.accent, fontSize: 14, fontWeight: '700' },
   generateButton: { minHeight: 52, marginTop: 18, borderRadius: 13, backgroundColor: C.accent, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   generateText: { color: C.bg, fontSize: 15, fontWeight: "800" },
   cancelButton: { minHeight: 50, marginTop: 18, borderRadius: 13, borderWidth: 1, borderColor: C.red, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },

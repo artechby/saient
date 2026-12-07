@@ -76,6 +76,10 @@ export function generateLocalVideo(
   return requiredModule().generateVideo(options);
 }
 
+export function saveLocalVideoToGallery(sourceUri: string): Promise<string> {
+  return requiredModule().saveVideoToGallery(sourceUri);
+}
+
 export function cancelLocalVideo(): Promise<boolean> {
   return requiredModule().cancelGeneration();
 }

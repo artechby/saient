@@ -84,6 +84,7 @@ declare class SaientDiffusionModule extends NativeModule<DiffusionEvents> {
   removeVideoModel(): Promise<DiffusionStatus>;
   setVideoModelActive(active: boolean): Promise<DiffusionStatus>;
   generateVideo(options: VideoGenerationOptions): Promise<VideoGenerationResult>;
+  saveVideoToGallery(sourceUri: string): Promise<string>;
 }
 
 export default requireOptionalNativeModule<SaientDiffusionModule>("SaientDiffusion");
